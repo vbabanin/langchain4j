@@ -1,8 +1,5 @@
 package dev.langchain4j.store.embedding.mongodb;
 
-import com.mongodb.client.internal.MongoClientImpl;
-import com.mongodb.connection.ClusterDescription;
-
 import static dev.langchain4j.store.embedding.TestUtils.awaitUntilAsserted;
 import static dev.langchain4j.store.embedding.mongodb.MongoDbTestFixture.EMBEDDING_MODEL;
 import static dev.langchain4j.store.embedding.mongodb.MongoDbTestFixture.createDefaultClient;
@@ -10,6 +7,7 @@ import static java.util.Arrays.asList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.data.Percentage.withPercentage;
+import static org.mockito.ArgumentMatchers.argThat;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.model.Filters;
@@ -21,9 +19,9 @@ import dev.langchain4j.store.embedding.EmbeddingMatch;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import java.util.List;
-import org.bson.BsonDocument;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 class MongoDbEmbeddingStoreMiscIT {
 
@@ -51,7 +49,7 @@ class MongoDbEmbeddingStoreMiscIT {
     @Test
     void should_append_langchain_metadata_to_cluster() {
         // given
-        final MongoClient client = createClient();
+        final MongoClient client = Mockito.spy(createClient());
 
         // when
         fixture = new MongoDbTestFixture(client)
@@ -60,14 +58,12 @@ class MongoDbEmbeddingStoreMiscIT {
 
         // then
         assertThat(fixture.getEmbeddingStore()).isNotNull();
-        final BsonDocument clientMetadata = ((MongoClientImpl) client).getCluster().getClientMetadata().getBsonDocument();
-        assertThat(clientMetadata).withFailMessage("ClientMetadata must be present in MongoClient").isNotNull();
-
-        final String allDriverNames = clientMetadata.getDocument("driver").getString("name").getValue();
-        assertThat(allDriverNames).withFailMessage(String.format("driver name %s must contain langchain4j", allDriverNames)).contains("langchain4j");
-
-
+        Mockito.verify(client).appendMetadata(argThat(driverInfo ->
+                driverInfo.getDriverNames().contains("langchain4j-mongodb")
+                        && driverInfo.getDriverPlatforms().isEmpty()
+                        && driverInfo.getDriverVersions().isEmpty()));
     }
+
     @Test
     void should_find_relevant_with_native_filter() {
         // given
